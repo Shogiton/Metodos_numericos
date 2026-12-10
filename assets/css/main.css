@@ -1,31 +1,439 @@
-/* Estilos personalizados para complementar Tailwind CSS */
+/* =========================================
+   ESTILOS GENERALES
+========================================= */
+
 body {
     background-color: #0f172a;
     color: #f8fafc;
 }
 
-/* Scrollbars personalizados */
-::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+* {
+    box-sizing: border-box;
 }
+
+button,
+input,
+select {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+}
+
+/* =========================================
+   BARRA DE DESPLAZAMIENTO
+========================================= */
+
+::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+}
+
 ::-webkit-scrollbar-track {
     background: #1e293b;
 }
+
 ::-webkit-scrollbar-thumb {
     background: #475569;
-    border-radius: 3px;
+    border-radius: 8px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
     background: #64748b;
 }
 
-/* Transiciones suaves para pestañas */
+/* =========================================
+   PANELES
+========================================= */
+
+.panel {
+    background: #1e293b;
+    padding: 20px;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    min-width: 0;
+}
+
+.section-title {
+    font-size: 18px;
+    font-weight: 700;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #334155;
+}
+
+.panel-heading {
+    font-size: 14px;
+    font-weight: 600;
+    color: #cbd5e1;
+    margin-bottom: 14px;
+}
+
+.result-area {
+    color: #cbd5e1;
+    font-size: 13px;
+    overflow-x: auto;
+    max-height: 420px;
+}
+
+.chart-panel {
+    height: 340px;
+    min-height: 280px;
+    overflow: hidden;
+}
+
+/* =========================================
+   CAMPOS
+========================================= */
+
+.field-label {
+    display: block;
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.field-input,
+.field-select {
+    width: 100%;
+    min-width: 0;
+    color: #f8fafc;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.field-input:focus,
+.field-select:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+.field-input::placeholder {
+    color: #64748b;
+}
+
+.compact-select {
+    width: auto;
+    padding: 5px 9px;
+    font-size: 12px;
+}
+
+/* =========================================
+   PESTAÑAS
+========================================= */
+
+.tabs-nav {
+    gap: 4px;
+}
+
+.tab-btn {
+    color: #94a3b8;
+    background: transparent;
+    transition: background 0.2s, color 0.2s;
+}
+
+.tab-btn:hover {
+    color: white;
+    background: #334155;
+}
+
+.tab-btn.active-equations {
+    color: white;
+    background: #2563eb;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+}
+
+.tab-btn.active-interpolation {
+    color: white;
+    background: #4f46e5;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+}
+
+.tab-btn.active-integration {
+    color: white;
+    background: #059669;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+}
+
 .tab-content {
-    animation: fadeIn 0.3s ease-in-out;
+    animation: fadeIn 0.25s ease-in-out;
 }
 
 @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* =========================================
+   BOTONES PRINCIPALES
+========================================= */
+
+.primary-btn,
+.secondary-btn {
+    width: 100%;
+    border: none;
+    border-radius: 9px;
+    padding: 11px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    transition: transform 0.15s, filter 0.2s, background 0.2s;
+}
+
+.primary-btn:hover,
+.secondary-btn:hover {
+    filter: brightness(1.12);
+    transform: translateY(-1px);
+}
+
+.primary-btn:active,
+.secondary-btn:active {
+    transform: translateY(0);
+}
+
+.blue-btn {
+    background: #2563eb;
+    color: white;
+}
+
+.indigo-btn {
+    background: #4f46e5;
+    color: white;
+}
+
+.green-btn {
+    background: #059669;
+    color: white;
+}
+
+.secondary-btn {
+    color: #e2e8f0;
+    background: #334155;
+}
+
+/* =========================================
+   TECLADO CIENTÍFICO
+========================================= */
+
+.scientific-panel {
+    padding: 12px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 12px;
+}
+
+.scientific-keypad {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.scientific-keypad button {
+    min-width: 0;
+    padding: 9px 3px;
+    color: #dbeafe;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.scientific-keypad button:hover {
+    background: #334155;
+    border-color: #60a5fa;
+}
+
+.scientific-keypad button:active {
+    background: #1d4ed8;
+}
+
+.scientific-keypad .key-clear {
+    color: #fecaca;
+    background: #7f1d1d;
+    border-color: #991b1b;
+}
+
+.scientific-keypad .key-clear:hover {
+    background: #991b1b;
+}
+
+/* =========================================
+   TABLAS DE RESULTADOS
+========================================= */
+
+.result-area table {
+    width: 100%;
+    min-width: 480px;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 12px;
+}
+
+.result-area th {
+    color: #94a3b8;
+    font-weight: 600;
+    white-space: nowrap;
+    padding: 9px 10px;
+    background: #0f172a;
+    border-bottom: 1px solid #475569;
+}
+
+.result-area td {
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(71, 85, 105, 0.45);
+    white-space: nowrap;
+}
+
+.result-area tr:hover td {
+    background: rgba(51, 65, 85, 0.35);
+}
+
+.result-message {
+    padding: 12px;
+    border-radius: 9px;
+    margin-bottom: 12px;
+    font-size: 12px;
+}
+
+.result-success {
+    color: #a7f3d0;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.result-warning {
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.result-error {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+/* =========================================
+   INTERPOLACIÓN: FILAS DE PUNTOS
+========================================= */
+
+.point-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 32px;
+    align-items: center;
+    gap: 8px;
+}
+
+.point-row input {
+    width: 100%;
+    min-width: 0;
+    color: white;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 7px;
+    padding: 8px;
+    font-size: 12px;
+}
+
+.point-remove {
+    color: #f87171;
+    background: transparent;
+    border: none;
+    font-size: 17px;
+    transition: color 0.2s;
+}
+
+.point-remove:hover {
+    color: #fca5a5;
+}
+
+/* =========================================
+   GRÁFICOS
+========================================= */
+
+.js-plotly-plot,
+.plot-container,
+.svg-container {
+    max-width: 100%;
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+@media (max-width: 768px) {
+    header {
+        padding-left: 14px !important;
+        padding-right: 14px !important;
+    }
+
+    header h1 {
+        text-align: center;
+        font-size: 21px !important;
+    }
+
+    .tabs-nav {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .tab-btn {
+        flex: 1 1 auto;
+        padding: 9px 8px !important;
+        font-size: 11px !important;
+    }
+
+    main {
+        padding: 12px !important;
+    }
+
+    .panel {
+        padding: 15px;
+    }
+
+    .chart-panel {
+        height: 300px;
+    }
+
+    .scientific-keypad {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 380px) {
+    .scientific-keypad {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .chart-panel {
+        height: 260px;
+    }
+
+    .field-input,
+    .field-select {
+        font-size: 12px;
+        padding: 9px;
+    }
 }

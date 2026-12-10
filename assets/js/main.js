@@ -1,51 +1,306 @@
-function switchTab(tabName) {
-    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.remove('bg-blue-600', 'bg-indigo-600', 'bg-emerald-600', 'text-white', 'shadow');
-        btn.classList.add('text-slate-400');
-    });
+/* =========================================
+   CONFIGURACIÓN GENERAL
+========================================= */
 
-    if (tabName === 'ecuaciones') {
-        document.getElementById('tab-ecuaciones').classList.remove('hidden');
-        document.getElementById('btn-ecuaciones').classList.add('bg-blue-600', 'text-white', 'shadow');
-        document.getElementById('btn-ecuaciones').classList.remove('text-slate-400');
-    } else if (tabName === 'interpolacion') {
-        document.getElementById('tab-interpolacion').classList.remove('hidden');
-        document.getElementById('btn-interpolacion').classList.add('bg-indigo-600', 'text-white', 'shadow');
-        document.getElementById('btn-interpolacion').classList.remove('text-slate-400');
-    } else if (tabName === 'integracion') {
-        document.getElementById('tab-integracion').classList.remove('hidden');
-        document.getElementById('btn-integracion').classList.add('bg-emerald-600', 'text-white', 'shadow');
-        document.getElementById('btn-integracion').classList.remove('text-slate-400');
-    }
-}
+const EPSILON = 1e-12;
+let ultimoCampoFuncion = null;
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener("DOMContentLoaded", () => {
     inicializarPuntosInterpolacion();
+    configurarTecladoCientifico();
+    configurarCamposFuncion();
+    toggleTipoIntegral();
 });
 
-function inicializarPuntosInterpolacion() {
-    const contenedor = document.getElementById('puntos-container');
-    contenedor.innerHTML = '';
-    const puntosIniciales = [
-        {x: 0, y: 1},
-        {x: 1, y: 3},
-        {x: 2, y: 6},
-        {x: 3, y: 12}
+function mostrarMensaje(id, mensaje, tipo = "error") {
+    const elemento = document.getElementById(id);
+    const clase = tipo === "success"
+        ? "result-success"
+        : tipo === "warning"
+            ? "result-warning"
+            : "result-error";
+
+    elemento.innerHTML = `<div class="result-message ${clase}">${mensaje}</div>`;
+}
+
+function esFinito(valor) {
+    return typeof valor === "number" && Number.isFinite(valor);
+}
+
+function validarNumero(valor, nombre) {
+    const numero = Number(valor);
+
+    if (!Number.isFinite(numero)) {
+        throw new Error(`${nombre} debe ser un número válido.`);
+    }
+
+    return numero;
+}
+
+function formatear(numero, decimales = 8) {
+    if (!Number.isFinite(numero)) return "No definido";
+
+    if (Math.abs(numero) > 1e7 || (Math.abs(numero) < 1e-5 && numero !== 0)) {
+        return numero.toExponential(5);
+    }
+
+    return numero.toFixed(decimales);
+}
+
+/* =========================================
+   FUNCIONES MATEMÁTICAS Y ÁNGULOS
+========================================= */
+
+function obtenerModoAngular() {
+    return document.getElementById("angle-mode")?.value || "rad";
+}
+
+function crearFuncion(expresion) {
+    if (!expresion || !expresion.trim()) {
+        throw new Error("Debes introducir una función.");
+    }
+
+    let compilada;
+
+    try {
+        compilada = math.compile(expresion);
+    } catch (error) {
+        throw new Error("La expresión matemática no es válida: " + error.message);
+    }
+
+    const grados = obtenerModoAngular() === "deg";
+    const factor = Math.PI / 180;
+
+    const scopeFunciones = {
+        sin: x => Math.sin(grados ? x * factor : x),
+        cos: x => Math.cos(grados ? x * factor : x),
+        tan: x => Math.tan(grados ? x * factor : x),
+
+        asin: x => {
+            const r = Math.asin(x);
+            return grados ? r / factor : r;
+        },
+
+        acos: x => {
+            const r = Math.acos(x);
+            return grados ? r / factor : r;
+        },
+
+        atan: x => {
+            const r = Math.atan(x);
+            return grados ? r / factor : r;
+        },
+
+        nthRoot: (x, n) => {
+            if (n === 0) throw new Error("El índice de la raíz no puede ser cero.");
+            return math.nthRoot(x, n);
+        }
+    };
+
+    return (variables = {}) => {
+        const resultado = compilada.evaluate({
+            ...scopeFunciones,
+            ...variables
+        });
+
+        const numero = typeof resultado === "number"
+            ? resultado
+            : Number(resultado);
+
+        if (!Number.isFinite(numero)) {
+            throw new Error("La función produjo un resultado no válido.");
+        }
+
+        return numero;
+    };
+}
+
+/* =========================================
+   TECLADO CIENTÍFICO
+========================================= */
+
+function configurarCamposFuncion() {
+    const campos = [
+        document.getElementById("eq-func"),
+        document.getElementById("int-func"),
+        document.getElementById("int2d-func")
     ];
-    puntosIniciales.forEach(p => agregarFilaPunto(p.x, p.y));
+
+    campos.forEach(campo => {
+        if (!campo) return;
+
+        campo.addEventListener("focus", () => {
+            ultimoCampoFuncion = campo;
+        });
+
+        campo.addEventListener("click", () => {
+            ultimoCampoFuncion = campo;
+        });
+    });
+
+    ultimoCampoFuncion = campos[0];
+}
+
+function configurarTecladoCientifico() {
+    document.querySelectorAll("[data-insert]").forEach(boton => {
+        boton.addEventListener("click", () => {
+            insertarEnFuncion(boton.dataset.insert);
+        });
+    });
+
+    document.querySelectorAll("[data-action]").forEach(boton => {
+        boton.addEventListener("click", () => {
+            const campo = obtenerCampoActivo();
+            if (!campo) return;
+
+            if (boton.dataset.action === "clear") {
+                campo.value = "";
+            }
+
+            if (boton.dataset.action === "backspace") {
+                const inicio = campo.selectionStart;
+                const fin = campo.selectionEnd;
+
+                if (inicio === fin && inicio > 0) {
+                    campo.value =
+                        campo.value.substring(0, inicio - 1) +
+                        campo.value.substring(fin);
+
+                    campo.setSelectionRange(inicio - 1, inicio - 1);
+                } else {
+                    campo.value =
+                        campo.value.substring(0, inicio) +
+                        campo.value.substring(fin);
+
+                    campo.setSelectionRange(inicio, inicio);
+                }
+            }
+
+            campo.focus();
+        });
+    });
+}
+
+function obtenerCampoActivo() {
+    const activo = document.activeElement;
+
+    if (
+        activo &&
+        ["eq-func", "int-func", "int2d-func"].includes(activo.id)
+    ) {
+        return activo;
+    }
+
+    return ultimoCampoFuncion || document.getElementById("eq-func");
+}
+
+function insertarEnFuncion(texto) {
+    const campo = obtenerCampoActivo();
+    if (!campo) return;
+
+    const inicio = campo.selectionStart ?? campo.value.length;
+    const fin = campo.selectionEnd ?? campo.value.length;
+
+    campo.value =
+        campo.value.substring(0, inicio) +
+        texto +
+        campo.value.substring(fin);
+
+    const nuevaPosicion = inicio + texto.length;
+
+    campo.focus();
+    campo.setSelectionRange(nuevaPosicion, nuevaPosicion);
+
+    ultimoCampoFuncion = campo;
+}
+
+/* =========================================
+   PESTAÑAS
+========================================= */
+
+function switchTab(tabName) {
+    document.querySelectorAll(".tab-content").forEach(seccion => {
+        seccion.classList.add("hidden");
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(boton => {
+        boton.classList.remove(
+            "active-equations",
+            "active-interpolation",
+            "active-integration"
+        );
+    });
+
+    const seccion = document.getElementById("tab-" + tabName);
+    const boton = document.getElementById("btn-" + tabName);
+
+    if (!seccion || !boton) return;
+
+    seccion.classList.remove("hidden");
+
+    if (tabName === "ecuaciones") {
+        boton.classList.add("active-equations");
+    } else if (tabName === "interpolacion") {
+        boton.classList.add("active-interpolation");
+    } else if (tabName === "integracion") {
+        boton.classList.add("active-integration");
+    }
+
+    setTimeout(() => {
+        if (window.Plotly) {
+            document.querySelectorAll(".js-plotly-plot").forEach(grafico => {
+                Plotly.Plots.resize(grafico);
+            });
+        }
+    }, 100);
+}
+
+/* =========================================
+   MÓDULO DE INTERPOLACIÓN: PUNTOS
+========================================= */
+
+function inicializarPuntosInterpolacion() {
+    const contenedor = document.getElementById("puntos-container");
+    contenedor.innerHTML = "";
+
+    const puntos = [
+        { x: 0, y: 1 },
+        { x: 1, y: 3 },
+        { x: 2, y: 6 },
+        { x: 3, y: 12 }
+    ];
+
+    puntos.forEach(punto => agregarFilaPunto(punto.x, punto.y));
 }
 
 function agregarFilaPunto(x = 0, y = 0) {
-    const contenedor = document.getElementById('puntos-container');
-    const div = document.createElement('div');
-    div.className = 'flex gap-2 items-center';
-    div.innerHTML = `
-        <input type="number" step="any" value="${x}" class="punto-x w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white" placeholder="x">
-        <input type="number" step="any" value="${y}" class="punto-y w-1/2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white" placeholder="y">
-        <button onclick="this.parentElement.remove()" class="text-red-400 hover:text-red-300 text-xs px-1">✕</button>
-    `;
-    contenedor.appendChild(div);
+    const contenedor = document.getElementById("puntos-container");
+    const fila = document.createElement("div");
+
+    fila.className = "point-row";
+
+    const inputX = document.createElement("input");
+    inputX.type = "number";
+    inputX.step = "any";
+    inputX.value = x;
+    inputX.placeholder = "x";
+
+    const inputY = document.createElement("input");
+    inputY.type = "number";
+    inputY.step = "any";
+    inputY.value = y;
+    inputY.placeholder = "y";
+
+    const botonEliminar = document.createElement("button");
+    botonEliminar.type = "button";
+    botonEliminar.className = "point-remove";
+    botonEliminar.textContent = "×";
+    botonEliminar.title = "Eliminar punto";
+
+    botonEliminar.addEventListener("click", () => fila.remove());
+
+    fila.append(inputX, inputY, botonEliminar);
+    contenedor.appendChild(fila);
 }
 
 function agregarPuntoTabla() {
@@ -54,522 +309,1478 @@ function agregarPuntoTabla() {
 
 function generarPuntosDesdeFuncion() {
     try {
-        const expr = document.getElementById('eq-func').value;
-        const compiled = math.compile(expr);
-        const contenedor = document.getElementById('puntos-container');
-        contenedor.innerHTML = '';
+        const expresion = document.getElementById("eq-func").value;
+        const f = crearFuncion(expresion);
+
+        const contenedor = document.getElementById("puntos-container");
+        contenedor.innerHTML = "";
+
         for (let i = 0; i <= 4; i++) {
-            const xVal = i;
-            const yVal = compiled.evaluate({x: xVal});
-            agregarFilaPunto(xVal, Number(yVal.toFixed(4)));
+            const y = f({ x: i });
+            agregarFilaPunto(i, Number(y.toFixed(6)));
         }
-    } catch (e) {
-        alert("Error al evaluar la función para autogenerar puntos.");
+
+        mostrarMensaje(
+            "interp-results",
+            "Se generaron cinco puntos a partir de la función de ecuaciones.",
+            "success"
+        );
+    } catch (error) {
+        mostrarMensaje("interp-results", error.message);
     }
 }
 
-// --- MÓDULO 1: ECUACIONES ---
-function resolverEcuacion() {
-    const expr = document.getElementById('eq-func').value;
-    const metodo = document.getElementById('eq-method').value;
-    let x0 = parseFloat(document.getElementById('eq-x0').value);
-    let x1 = parseFloat(document.getElementById('eq-x1').value);
-    const tol = parseFloat(document.getElementById('eq-tol').value);
-    const maxIter = parseInt(document.getElementById('eq-maxiter').value);
+/* =========================================
+   MÓDULO 1: ECUACIONES
+========================================= */
 
-    let compiled;
-    try {
-        compiled = math.compile(expr);
-    } catch (e) {
-        document.getElementById('eq-results').innerHTML = `<span class="text-red-400">Error en f(x): ${e.message}</span>`;
-        return;
+function buscarIntervalo(f, a, b) {
+    let fa = f({ x: a });
+    let fb = f({ x: b });
+
+    if (fa === 0) return { a, b: a };
+    if (fb === 0) return { a: b, b };
+
+    if (fa * fb < 0) return { a, b };
+
+    let centro = (a + b) / 2;
+    let paso = Math.max(Math.abs(b - a), 0.1);
+
+    for (let i = 0; i < 35; i++) {
+        const izquierda = centro - paso;
+        const derecha = centro + paso;
+
+        const fIzq = f({ x: izquierda });
+        const fDer = f({ x: derecha });
+
+        if (fIzq === 0) {
+            return { a: izquierda, b: izquierda };
+        }
+
+        if (fDer === 0) {
+            return { a: derecha, b: derecha };
+        }
+
+        if (fIzq * fDer < 0) {
+            return { a: izquierda, b: derecha };
+        }
+
+        paso *= 2;
+
+        if (!Number.isFinite(paso) || paso > 1e8) break;
     }
 
-    const f = (val) => compiled.evaluate({x: val});
-    const df = (val) => { const h = 1e-7; return (f(val + h) - f(val - h)) / (2 * h); };
-    const d2f = (val) => { const h = 1e-5; return (f(val + h) - 2 * f(val) + f(val - h)) / (h * h); };
+    return null;
+}
 
-    let iteraciones = [];
-    let raizEncontrada = null;
+function derivadaNumerica(f, x) {
+    const h = 1e-5 * Math.max(1, Math.abs(x));
+
+    return (
+        f({ x: x + h }) - f({ x: x - h })
+    ) / (2 * h);
+}
+
+function segundaDerivadaNumerica(f, x) {
+    const h = 1e-4 * Math.max(1, Math.abs(x));
+
+    return (
+        f({ x: x + h }) -
+        2 * f({ x }) +
+        f({ x: x - h })
+    ) / (h * h);
+}
+
+function resolverEcuacion() {
+    const contenedor = document.getElementById("eq-results");
 
     try {
-        if (metodo === 'biseccion') {
-            if (f(x0) * f(x1) >= 0) throw new Error("f(a) y f(b) deben tener signos opuestos.");
-            let a = x0, b = x1, c = a;
-            for (let i = 1; i <= maxIter; i++) {
-                c = (a + b) / 2;
-                let fc = f(c);
-                let error = Math.abs(b - a) / 2;
-                iteraciones.push({i, a, b, c, fc, error});
-                if (Math.abs(fc) < 1e-12 || error < tol) { raizEncontrada = c; break; }
-                if (f(a) * fc < 0) b = c; else a = c;
-                raizEncontrada = c;
-            }
-        } else if (metodo === 'regla_falsa') {
-            if (f(x0) * f(x1) >= 0) throw new Error("f(a) y f(b) deben tener signos opuestos.");
-            let a = x0, b = x1, c = a, fc = 0;
-            for (let i = 1; i <= maxIter; i++) {
-                let fa = f(a), fb = f(b);
-                c = b - (fb * (a - b)) / (fa - fb);
-                fc = f(c);
-                let error = i > 1 ? Math.abs(c - iteraciones[iteraciones.length - 1].c) : Math.abs(b - a);
-                iteraciones.push({i, a, b, c, fc, error});
-                if (Math.abs(fc) < 1e-12 || error < tol) { raizEncontrada = c; break; }
-                if (f(a) * fc < 0) b = c; else a = c;
-                raizEncontrada = c;
-            }
-        } else if (metodo === 'secante') {
-            let x_prev = x0, x_curr = x1;
-            for (let i = 1; i <= maxIter; i++) {
-                let f_prev = f(x_prev), f_curr = f(x_curr);
-                if (f_curr - f_prev === 0) throw new Error("División por cero en secante.");
-                let x_next = x_curr - (f_curr * (x_prev - x_curr)) / (f_prev - f_curr);
-                let error = Math.abs(x_next - x_curr);
-                iteraciones.push({i, x: x_next, fx: f(x_next), error});
-                if (error < tol || Math.abs(f(x_next)) < 1e-12) { raizEncontrada = x_next; break; }
-                x_prev = x_curr; x_curr = x_next;
-                raizEncontrada = x_next;
-            }
-        } else if (metodo === 'newton') {
-            let x = x0;
-            for (let i = 1; i <= maxIter; i++) {
-                let fx = f(x), dfx = df(x);
-                if (Math.abs(dfx) < 1e-12) throw new Error("Derivada cercana a cero.");
-                let x_next = x - fx / dfx;
-                let error = Math.abs(x_next - x);
-                iteraciones.push({i, x: x_next, fx: f(x_next), error});
-                if (error < tol || Math.abs(fx) < 1e-12) { raizEncontrada = x_next; break; }
-                x = x_next; raizEncontrada = x_next;
-            }
-        } else if (metodo === 'newton_mod') {
-            let x = x0;
-            for (let i = 1; i <= maxIter; i++) {
-                let fx = f(x), dfx = df(x), d2fx = d2f(x);
-                let denom = (dfx * dfx) - (fx * d2fx);
-                if (Math.abs(denom) < 1e-12) throw new Error("Denominador cero en Newton Modificado.");
-                let x_next = x - (fx * dfx) / denom;
-                let error = Math.abs(x_next - x);
-                iteraciones.push({i, x: x_next, fx: f(x_next), error});
-                if (error < tol || Math.abs(fx) < 1e-12) { raizEncontrada = x_next; break; }
-                x = x_next; raizEncontrada = x_next;
+        const expresion = document.getElementById("eq-func").value;
+        const metodo = document.getElementById("eq-method").value;
+
+        let x0 = validarNumero(
+            document.getElementById("eq-x0").value,
+            "El extremo inferior"
+        );
+
+        let x1 = validarNumero(
+            document.getElementById("eq-x1").value,
+            "El extremo superior"
+        );
+
+        const tolerancia = validarNumero(
+            document.getElementById("eq-tol").value,
+            "La tolerancia"
+        );
+
+        const maxIter = Number(
+            document.getElementById("eq-maxiter").value
+        );
+
+        if (tolerancia <= 0) {
+            throw new Error("La tolerancia debe ser mayor que cero.");
+        }
+
+        if (!Number.isInteger(maxIter) || maxIter < 1 || maxIter > 500) {
+            throw new Error("El máximo de iteraciones debe estar entre 1 y 500.");
+        }
+
+        const f = crearFuncion(expresion);
+        const autoIntervalo = document.getElementById("eq-auto-bracket").checked;
+
+        let iteraciones = [];
+        let raiz = null;
+        let convergio = false;
+        let mensaje = "";
+
+        /* ---------- BISECCIÓN ---------- */
+
+        if (metodo === "biseccion") {
+            let a = x0;
+            let b = x1;
+
+            let fa = f({ x: a });
+            let fb = f({ x: b });
+
+            if (fa === 0) {
+                raiz = a;
+                convergio = true;
+            } else if (fb === 0) {
+                raiz = b;
+                convergio = true;
+            } else {
+                if (fa * fb > 0 && autoIntervalo) {
+                    const intervalo = buscarIntervalo(f, a, b);
+
+                    if (intervalo) {
+                        a = intervalo.a;
+                        b = intervalo.b;
+                        fa = f({ x: a });
+                        fb = f({ x: b });
+
+                        mensaje = "Se encontró automáticamente un intervalo adecuado.";
+                    }
+                }
+
+                if (fa * fb > 0) {
+                    throw new Error(
+                        "Bisección necesita un intervalo con cambio de signo. " +
+                        "No se encontró una raíz encerrada en el intervalo indicado."
+                    );
+                }
+
+                for (let i = 1; i <= maxIter; i++) {
+                    const c = (a + b) / 2;
+                    const fc = f({ x: c });
+                    const error = Math.abs(b - a) / 2;
+
+                    iteraciones.push({
+                        i, a, b, x: c, fx: fc, error
+                    });
+
+                    raiz = c;
+
+                    if (Math.abs(fc) <= tolerancia || error <= tolerancia) {
+                        convergio = true;
+                        break;
+                    }
+
+                    if (fa * fc < 0) {
+                        b = c;
+                        fb = fc;
+                    } else {
+                        a = c;
+                        fa = fc;
+                    }
+                }
             }
         }
 
-        let html = `<p class="text-emerald-400 font-semibold mb-2">Raíz aproximada: x = ${raizEncontrada.toFixed(6)}</p>`;
-        html += `<table class="w-full text-left border-collapse text-xs"><tr class="border-b border-slate-700 text-slate-400">`;
-        if (metodo === 'biseccion' || metodo === 'regla_falsa') {
-            html += `<th class="py-2 px-2">Iter</th><th class="py-2 px-2">a</th><th class="py-2 px-2">b</th><th class="py-2 px-2">c</th><th class="py-2 px-2">f(c)</th><th class="py-2 px-2">Error</th></tr>`;
+        /* ---------- REGLA FALSA ---------- */
+
+        else if (metodo === "regla_falsa") {
+            let a = x0;
+            let b = x1;
+
+            let fa = f({ x: a });
+            let fb = f({ x: b });
+
+            if (fa === 0) {
+                raiz = a;
+                convergio = true;
+            } else if (fb === 0) {
+                raiz = b;
+                convergio = true;
+            } else {
+                if (fa * fb > 0 && autoIntervalo) {
+                    const intervalo = buscarIntervalo(f, a, b);
+
+                    if (intervalo) {
+                        a = intervalo.a;
+                        b = intervalo.b;
+                        fa = f({ x: a });
+                        fb = f({ x: b });
+
+                        mensaje = "Se encontró automáticamente un intervalo adecuado.";
+                    }
+                }
+
+                if (fa * fb > 0) {
+                    throw new Error(
+                        "Regla Falsa necesita un intervalo con cambio de signo. " +
+                        "No se encontró una raíz encerrada."
+                    );
+                }
+
+                let anterior = null;
+
+                for (let i = 1; i <= maxIter; i++) {
+                    const denominador = fa - fb;
+
+                    if (Math.abs(denominador) < EPSILON) {
+                        throw new Error("Denominador demasiado pequeño en Regla Falsa.");
+                    }
+
+                    const c = (a * fb - b * fa) / denominador;
+                    const fc = f({ x: c });
+
+                    const error = anterior === null
+                        ? Math.abs(b - a)
+                        : Math.abs(c - anterior);
+
+                    iteraciones.push({
+                        i, a, b, x: c, fx: fc, error
+                    });
+
+                    raiz = c;
+
+                    if (Math.abs(fc) <= tolerancia || error <= tolerancia) {
+                        convergio = true;
+                        break;
+                    }
+
+                    if (fa * fc < 0) {
+                        b = c;
+                        fb = fc;
+                    } else {
+                        a = c;
+                        fa = fc;
+                    }
+
+                    anterior = c;
+                }
+            }
+        }
+
+        /* ---------- SECANTE ---------- */
+
+        else if (metodo === "secante") {
+            let anterior = x0;
+            let actual = x1;
+
+            for (let i = 1; i <= maxIter; i++) {
+                const fAnterior = f({ x: anterior });
+                const fActual = f({ x: actual });
+
+                const denominador = fActual - fAnterior;
+                const escala = Math.max(
+                    1,
+                    Math.abs(fActual),
+                    Math.abs(fAnterior)
+                );
+
+                if (Math.abs(denominador) < EPSILON * escala) {
+                    throw new Error(
+                        "El denominador de Secante es demasiado pequeño. " +
+                        "Prueba con otros valores iniciales."
+                    );
+                }
+
+                const siguiente = actual -
+                    fActual * (actual - anterior) / denominador;
+
+                if (!Number.isFinite(siguiente) || Math.abs(siguiente) > 1e12) {
+                    throw new Error(
+                        "El método Secante está divergiendo. Revisa los valores iniciales."
+                    );
+                }
+
+                const fsiguiente = f({ x: siguiente });
+                const error = Math.abs(siguiente - actual);
+
+                iteraciones.push({
+                    i,
+                    x: siguiente,
+                    fx: fsiguiente,
+                    error
+                });
+
+                raiz = siguiente;
+
+                if (
+                    Math.abs(fsiguiente) <= tolerancia ||
+                    error <= tolerancia
+                ) {
+                    convergio = true;
+                    break;
+                }
+
+                anterior = actual;
+                actual = siguiente;
+            }
+        }
+
+        /* ---------- NEWTON-RAPHSON ---------- */
+
+        else if (metodo === "newton") {
+            let x = x0;
+
+            for (let i = 1; i <= maxIter; i++) {
+                const fx = f({ x });
+                const dfx = derivadaNumerica(f, x);
+
+                if (!Number.isFinite(dfx) || Math.abs(dfx) < EPSILON) {
+                    throw new Error(
+                        "La derivada es cero o demasiado pequeña. " +
+                        "Prueba con otro valor inicial."
+                    );
+                }
+
+                const siguiente = x - fx / dfx;
+
+                if (!Number.isFinite(siguiente) || Math.abs(siguiente) > 1e12) {
+                    throw new Error("Newton-Raphson está divergiendo.");
+                }
+
+                const fSiguiente = f({ x: siguiente });
+                const error = Math.abs(siguiente - x);
+
+                iteraciones.push({
+                    i,
+                    x: siguiente,
+                    fx: fSiguiente,
+                    error
+                });
+
+                raiz = siguiente;
+
+                if (
+                    Math.abs(fSiguiente) <= tolerancia ||
+                    error <= tolerancia
+                ) {
+                    convergio = true;
+                    break;
+                }
+
+                x = siguiente;
+            }
+        }
+
+        /* ---------- NEWTON-RAPHSON MODIFICADO ---------- */
+
+        else if (metodo === "newton_mod") {
+            let x = x0;
+
+            for (let i = 1; i <= maxIter; i++) {
+                const fx = f({ x });
+                const dfx = derivadaNumerica(f, x);
+                const d2fx = segundaDerivadaNumerica(f, x);
+
+                const denominador = dfx * dfx - fx * d2fx;
+
+                if (
+                    !Number.isFinite(denominador) ||
+                    Math.abs(denominador) < EPSILON
+                ) {
+                    throw new Error(
+                        "El denominador de Newton Modificado es demasiado pequeño."
+                    );
+                }
+
+                const siguiente = x - (fx * dfx) / denominador;
+
+                if (!Number.isFinite(siguiente) || Math.abs(siguiente) > 1e12) {
+                    throw new Error("Newton Modificado está divergiendo.");
+                }
+
+                const fSiguiente = f({ x: siguiente });
+                const error = Math.abs(siguiente - x);
+
+                iteraciones.push({
+                    i,
+                    x: siguiente,
+                    fx: fSiguiente,
+                    error
+                });
+
+                raiz = siguiente;
+
+                if (
+                    Math.abs(fSiguiente) <= tolerancia ||
+                    error <= tolerancia
+                ) {
+                    convergio = true;
+                    break;
+                }
+
+                x = siguiente;
+            }
+        }
+
+        if (raiz === null || !Number.isFinite(raiz)) {
+            throw new Error("No se pudo obtener una aproximación válida.");
+        }
+
+        const valorFinal = f({ x: raiz });
+
+        let html = `
+            <div class="result-message ${convergio ? "result-success" : "result-warning"}">
+                <strong>${convergio ? "Método convergente" : "Máximo de iteraciones alcanzado"}</strong>
+                <div class="mt-2">Raíz aproximada: <strong>x = ${formatear(raiz)}</strong></div>
+                <div>f(x) = ${formatear(valorFinal, 10)}</div>
+                <div>Iteraciones realizadas: ${iteraciones.length}</div>
+                ${mensaje ? `<div class="mt-2">${mensaje}</div>` : ""}
+            </div>
+        `;
+
+        html += `<table>
+            <thead><tr>`;
+
+        if (metodo === "biseccion" || metodo === "regla_falsa") {
+            html += `
+                <th>Iter.</th>
+                <th>a</th>
+                <th>b</th>
+                <th>c</th>
+                <th>f(c)</th>
+                <th>Error</th>
+            </tr></thead><tbody>`;
+
             iteraciones.forEach(it => {
-                html += `<tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
-                    <td class="py-1 px-2">${it.i}</td><td class="py-1 px-2">${it.a.toFixed(5)}</td><td class="py-1 px-2">${it.b.toFixed(5)}</td>
-                    <td class="py-1 px-2 font-bold text-blue-400">${it.c.toFixed(5)}</td><td class="py-1 px-2">${it.fc.toExponential(4)}</td><td class="py-1 px-2">${it.error.toExponential(4)}</td></tr>`;
+                html += `
+                    <tr>
+                        <td>${it.i}</td>
+                        <td>${formatear(it.a, 6)}</td>
+                        <td>${formatear(it.b, 6)}</td>
+                        <td>${formatear(it.x, 8)}</td>
+                        <td>${formatear(it.fx, 6)}</td>
+                        <td>${formatear(it.error, 8)}</td>
+                    </tr>
+                `;
             });
         } else {
-            html += `<th class="py-2 px-2">Iter</th><th class="py-2 px-2">x_i</th><th class="py-2 px-2">f(x_i)</th><th class="py-2 px-2">Error</th></tr>`;
+            html += `
+                <th>Iter.</th>
+                <th>xᵢ</th>
+                <th>f(xᵢ)</th>
+                <th>Error</th>
+            </tr></thead><tbody>`;
+
             iteraciones.forEach(it => {
-                html += `<tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
-                    <td class="py-1 px-2">${it.i}</td><td class="py-1 px-2 font-bold text-blue-400">${it.x.toFixed(6)}</td>
-                    <td class="py-1 px-2">${it.fx.toExponential(4)}</td><td class="py-1 px-2">${it.error.toExponential(4)}</td></tr>`;
+                html += `
+                    <tr>
+                        <td>${it.i}</td>
+                        <td>${formatear(it.x, 8)}</td>
+                        <td>${formatear(it.fx, 8)}</td>
+                        <td>${formatear(it.error, 8)}</td>
+                    </tr>
+                `;
             });
         }
-        html += `</table>`;
-        document.getElementById('eq-results').innerHTML = html;
 
-        let xVals = [], yVals = [];
-        let xMin = raizEncontrada - 3, xMax = raizEncontrada + 3;
-        for (let x = xMin; x <= xMax; x += (xMax - xMin) / 100) {
-            xVals.push(x); yVals.push(f(x));
-        }
-        Plotly.newPlot('eq-plot', [{
-            x: xVals, y: yVals, type: 'scatter', mode: 'lines', name: 'f(x)', line: {color: '#60a5fa', width: 2}
-        }, {
-            x: [raizEncontrada], y: [f(raizEncontrada)], type: 'scatter', mode: 'markers', name: 'Raíz', marker: {color: '#34d399', size: 10}
-        }], {
-            paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: {color: '#f8fafc', size: 11},
-            margin: {t: 20, r: 20, b: 30, l: 40}, xaxis: {gridcolor: '#334155'}, yaxis: {gridcolor: '#334155'}
-        }, {responsive: true,
-            displayModeBar: false});
+        html += "</tbody></table>";
+        contenedor.innerHTML = html;
 
-    } catch (err) {
-        document.getElementById('eq-results').innerHTML = `<span class="text-red-400">Error: ${err.message}</span>`;
+        graficarFuncion(
+            "eq-plot",
+            f,
+            raiz,
+            Math.min(x0, x1),
+            Math.max(x0, x1)
+        );
+
+    } catch (error) {
+        mostrarMensaje("eq-results", error.message);
     }
 }
 
-// --- MÓDULO 2: INTERPOLACIÓN (Con Validación de Espaciamiento h) ---
-function calcularInterpolacion() {
-    const metodo = document.getElementById('interp-method').value;
-    const xEval = parseFloat(document.getElementById('interp-xval').value);
-    
-    let xArr = [], yArr = [];
-    document.querySelectorAll('#puntos-container > div').forEach(div => {
-        const inputs = div.querySelectorAll('input');
-        xArr.push(parseFloat(inputs[0].value));
-        yArr.push(parseFloat(inputs[1].value));
+/* =========================================
+   GRÁFICOS DE FUNCIONES
+========================================= */
+
+function graficarFuncion(id, f, punto = null, inicio = null, fin = null) {
+    if (!window.Plotly) return;
+
+    let minimo;
+    let maximo;
+
+    if (
+        inicio !== null &&
+        fin !== null &&
+        Number.isFinite(inicio) &&
+        Number.isFinite(fin) &&
+        inicio !== fin
+    ) {
+        minimo = inicio;
+        maximo = fin;
+    } else if (punto !== null) {
+        minimo = punto - 5;
+        maximo = punto + 5;
+    } else {
+        minimo = -5;
+        maximo = 5;
+    }
+
+    const xs = [];
+    const ys = [];
+
+    const cantidad = 160;
+
+    for (let i = 0; i <= cantidad; i++) {
+        const x = minimo + (maximo - minimo) * i / cantidad;
+
+        try {
+            const y = f({ x });
+
+            if (Number.isFinite(y)) {
+                xs.push(x);
+                ys.push(y);
+            } else {
+                xs.push(x);
+                ys.push(null);
+            }
+        } catch {
+            xs.push(x);
+            ys.push(null);
+        }
+    }
+
+    const datos = [{
+        x: xs,
+        y: ys,
+        type: "scatter",
+        mode: "lines",
+        name: "f(x)",
+        line: { color: "#60a5fa", width: 2 }
+    }];
+
+    if (punto !== null && Number.isFinite(punto)) {
+        try {
+            const yPunto = f({ x: punto });
+
+            datos.push({
+                x: [punto],
+                y: [yPunto],
+                type: "scatter",
+                mode: "markers",
+                name: "Aproximación",
+                marker: { color: "#34d399", size: 11 }
+            });
+        } catch {
+            // No se agrega el punto si no se puede evaluar.
+        }
+    }
+
+    Plotly.newPlot(id, datos, {
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+        font: { color: "#f8fafc", size: 11 },
+        margin: { t: 20, r: 15, b: 40, l: 45 },
+        xaxis: { gridcolor: "#334155", zerolinecolor: "#64748b" },
+        yaxis: { gridcolor: "#334155", zerolinecolor: "#64748b" },
+        legend: { orientation: "h" }
+    }, {
+        responsive: true,
+        displayModeBar: false
     });
+}
 
-    if (xArr.length < 2) {
-        alert("Ingresa al menos 2 puntos.");
-        return;
-    }
+/* =========================================
+   MÓDULO 2: INTERPOLACIÓN
+========================================= */
 
-    let n = xArr.length;
-    let yEval = 0;
-    let htmlResultado = "";
+function calcularInterpolacion() {
+    try {
+        const metodo = document.getElementById("interp-method").value;
 
-    // Validación de h constante para Diferencias Finitas
-    if (metodo === 'fin_progresivas' || metodo === 'fin_regresivas') {
-        let hRef = xArr[1] - xArr[0];
-        for (let i = 0; i < n - 1; i++) {
-            let hActual = xArr[i+1] - xArr[i];
-            if (Math.abs(hActual - hRef) > 1e-5) {
-                document.getElementById('interp-results').innerHTML = `
-                    <div class="bg-red-500/20 border border-red-500 text-red-300 p-3 rounded-lg text-xs">
-                        <strong>⚠️ Advertencia de Requisito:</strong> El método de Diferencias Finitas requiere que el espaciamiento h sea estrictamente igual en todos los puntos.<br>
-                    </div>`;
-                return;
-            }
-        }
-    }
+        const xEval = validarNumero(
+            document.getElementById("interp-xval").value,
+            "El punto x*"
+        );
 
-    if (metodo === 'fin_progresivas') {
-        let h = xArr[1] - xArr[0];
-        let tabla = Array(n).fill(0).map(() => Array(n).fill(0));
-        for (let i = 0; i < n; i++) tabla[i][0] = yArr[i];
+        const filas = document.querySelectorAll("#puntos-container .point-row");
 
-        for (let j = 1; j < n; j++) {
-            for (let i = 0; i < n - j; i++) {
-                tabla[i][j] = tabla[i+1][j-1] - tabla[i][j-1];
-            }
+        let puntos = [];
+
+        filas.forEach(fila => {
+            const inputs = fila.querySelectorAll("input");
+
+            puntos.push({
+                x: validarNumero(inputs[0].value, "La coordenada x"),
+                y: validarNumero(inputs[1].value, "La coordenada y")
+            });
+        });
+
+        if (puntos.length < 2) {
+            throw new Error("Se necesitan al menos dos puntos.");
         }
 
-        let x0 = xArr[0];
-        let s = (xEval - x0) / h;
-        yEval = tabla[0][0];
-        let termProd = 1, factorial = 1;
+        puntos.sort((a, b) => a.x - b.x);
 
-        for (let j = 1; j < n; j++) {
-            termProd *= (s - (j - 1));
-            factorial *= j;
-            yEval += (termProd * tabla[0][j]) / factorial;
-        }
-
-        htmlResultado = `<p class="text-indigo-400 font-semibold mb-2">Interpolación Finitas Progresivas P(${xEval}) = ${yEval.toFixed(6)}</p>`;
-        htmlResultado += `<p class="text-xs text-slate-400 mb-1">Paso h = ${h.toFixed(4)} (Constante Válido), s = ${s.toFixed(4)}</p>`;
-        htmlResultado += `<table class="w-full text-left border-collapse text-xs overflow-x-auto">
-            <tr class="border-b border-slate-700 text-slate-400">
-                <th class="py-1 px-2">x_i</th><th class="py-1 px-2">y_i</th>`;
-        for(let j=1; j<n; j++) htmlResultado += `<th class="py-1 px-2">Δ^${j}y</th>`;
-        htmlResultado += `</tr>`;
-
-        for(let i=0; i<n; i++) {
-            htmlResultado += `<tr class="border-b border-slate-700/50"><td class="py-1 px-2">${xArr[i]}</td><td class="py-1 px-2">${yArr[i]}</td>`;
-            for(let j=1; j<n-i; j++) htmlResultado += `<td class="py-1 px-2">${tabla[i][j].toFixed(4)}</td>`;
-            htmlResultado += `</tr>`;
-        }
-        htmlResultado += `</table>`;
-
-    } else if (metodo === 'fin_regresivas') {
-        let h = xArr[1] - xArr[0];
-        let tabla = Array(n).fill(0).map(() => Array(n).fill(0));
-        for (let i = 0; i < n; i++) tabla[i][0] = yArr[i];
-
-        for (let j = 1; j < n; j++) {
-            for (let i = n - 1; i >= j; i--) {
-                tabla[i][j] = tabla[i][j-1] - tabla[i-1][j-1];
+        for (let i = 1; i < puntos.length; i++) {
+            if (Math.abs(puntos[i].x - puntos[i - 1].x) < EPSILON) {
+                throw new Error("No puede haber dos puntos con la misma coordenada x.");
             }
         }
 
-        let xn = xArr[n - 1];
-        let s = (xEval - xn) / h;
-        yEval = tabla[n - 1][0];
-        let termProd = 1, factorial = 1;
+        const x = puntos.map(p => p.x);
+        const y = puntos.map(p => p.y);
+        const n = puntos.length;
 
-        for (let j = 1; j < n; j++) {
-            termProd *= (s + (j - 1));
-            factorial *= j;
-            yEval += (termProd * tabla[n - 1][j]) / factorial;
-        }
-
-        htmlResultado = `<p class="text-indigo-400 font-semibold mb-2">Interpolación Finitas Regresivas P(${xEval}) = ${yEval.toFixed(6)}</p>`;
-        htmlResultado += `<p class="text-xs text-slate-400 mb-1">Paso h = ${h.toFixed(4)} (Constante Válido), s = ${s.toFixed(4)}</p>`;
-        htmlResultado += `<table class="w-full text-left border-collapse text-xs overflow-x-auto">
-            <tr class="border-b border-slate-700 text-slate-400">
-                <th class="py-1 px-2">x_i</th><th class="py-1 px-2">y_i</th>`;
-        for(let j=1; j<n; j++) htmlResultado += `<th class="py-1 px-2">∇^${j}y</th>`;
-        htmlResultado += `</tr>`;
-
-        for(let i=0; i<n; i++) {
-            htmlResultado += `<tr class="border-b border-slate-700/50"><td class="py-1 px-2">${xArr[i]}</td><td class="py-1 px-2">${yArr[i]}</td>`;
-            for(let j=1; j<=i; j++) htmlResultado += `<td class="py-1 px-2">${tabla[i][j].toFixed(4)}</td>`;
-            htmlResultado += `</tr>`;
-        }
-        htmlResultado += `</table>`;
-
-    } else if (metodo === 'newton_div') {
-        let tabla = Array(n).fill(0).map(() => Array(n).fill(0));
-        for (let i = 0; i < n; i++) tabla[i][0] = yArr[i];
-
-        for (let j = 1; j < n; j++) {
-            for (let i = 0; i < n - j; i++) {
-                tabla[i][j] = (tabla[i+1][j-1] - tabla[i][j-1]) / (xArr[i+j] - xArr[i]);
-            }
-        }
-        yEval = tabla[0][0];
-        let productoTerm = 1;
-        for (let j = 1; j < n; j++) {
-            productoTerm *= (xEval - xArr[j-1]);
-            yEval += tabla[0][j] * productoTerm;
-        }
-
-        htmlResultado = `<p class="text-indigo-400 font-semibold mb-2">Newton Diferencias Divididas P(${xEval}) = ${yEval.toFixed(6)}</p>`;
-        htmlResultado += `<table class="w-full text-left border-collapse text-xs overflow-x-auto">
-            <tr class="border-b border-slate-700 text-slate-400">
-                <th class="py-1 px-2">x_i</th><th class="py-1 px-2">f[x_i]</th>`;
-        for(let j=1; j<n; j++) htmlResultado += `<th class="py-1 px-2">Orden ${j}</th>`;
-        htmlResultado += `</tr>`;
-
-        for(let i=0; i<n; i++) {
-            htmlResultado += `<tr class="border-b border-slate-700/50"><td class="py-1 px-2">${xArr[i]}</td>`;
-            for(let j=0; j<n-i; j++) htmlResultado += `<td class="py-1 px-2">${tabla[i][j].toFixed(4)}</td>`;
-            htmlResultado += `</tr>`;
-        }
-        htmlResultado += `</table>`;
-
-    } else if (metodo === 'lagrange') {
-        let tablaLagrange = [];
-        yEval = 0;
+        let tabla = Array.from(
+            { length: n },
+            () => Array(n).fill(0)
+        );
 
         for (let i = 0; i < n; i++) {
-            let L_i = 1;
-            for (let j = 0; j < n; j++) {
-                if (i !== j) L_i *= (xEval - xArr[j]) / (xArr[i] - xArr[j]);
+            tabla[i][0] = y[i];
+        }
+
+        /* Diferencias divididas de Newton */
+
+        for (let j = 1; j < n; j++) {
+            for (let i = 0; i < n - j; i++) {
+                tabla[i][j] =
+                    (tabla[i + 1][j - 1] - tabla[i][j - 1]) /
+                    (x[i + j] - x[i]);
             }
-            let contribucion = yArr[i] * L_i;
-            yEval += contribucion;
-            tablaLagrange.push({ i, x: xArr[i], y: yArr[i], Li: L_i, contrib: contribucion });
         }
-
-        htmlResultado = `<p class="text-indigo-400 font-semibold mb-2">Polinomio de Lagrange P(${xEval}) = ${yEval.toFixed(6)}</p>`;
-        htmlResultado += `<table class="w-full text-left border-collapse text-xs">
-            <tr class="border-b border-slate-700 text-slate-400">
-                <th class="py-1 px-2">i</th><th class="py-1 px-2">x_i</th><th class="py-1 px-2">y_i</th><th class="py-1 px-2">L_i(x*)</th><th class="py-1 px-2">y_i · L_i(x*)</th>
-            </tr>`;
-        tablaLagrange.forEach(row => {
-            htmlResultado += `<tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
-                <td class="py-1 px-2">${row.i}</td><td class="py-1 px-2">${row.x}</td><td class="py-1 px-2">${row.y}</td>
-                <td class="py-1 px-2">${row.Li.toFixed(5)}</td><td class="py-1 px-2 font-bold text-indigo-300">${row.contrib.toFixed(5)}</td>
-            </tr>`;
-        });
-        htmlResultado += `</table>`;
-    }
-
-    document.getElementById('interp-results').innerHTML = htmlResultado;
-
-    Plotly.newPlot('interp-plot', [{
-        x: xArr, y: yArr, type: 'scatter', mode: 'markers', name: 'Puntos dados', marker: {color: '#818cf8', size: 10}
-    }, {
-        x: [xEval], y: [yEval], type: 'scatter', mode: 'markers', name: 'Evaluado', marker: {color: '#f43f5e', size: 12}
-    }], {
-        paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: {color: '#f8fafc', size: 11},
-        margin: {t: 20, r: 20, b: 30, l: 40}, xaxis: {gridcolor: '#334155'}, yaxis: {gridcolor: '#334155'}
-    }, {responsive: true,
-        displayModeBar: false});
-}
-
-// --- MÓDULO 3: INTEGRACIÓN (Con Validaciones de n para Simpson) ---
-function calcularIntegracion() {
-    const tipo = document.getElementById('int-tipo').value;
-    
-    if (tipo === '1d') {
-        const expr = document.getElementById('int-func').value;
-        const metodo = document.getElementById('int-method').value;
-        const a = parseFloat(document.getElementById('int-a').value);
-        const b = parseFloat(document.getElementById('int-b').value);
-        const n = parseInt(document.getElementById('int-n').value);
-
-        // Validaciones de requisitos para Simpson
-        if (metodo === 'simpson13' && n % 2 !== 0) {
-            document.getElementById('int-results').innerHTML = `
-                <div class="bg-red-500/20 border border-red-500 text-red-300 p-3 rounded-lg text-xs">
-                    <strong>⚠️ Requisito no cumplido:</strong> La regla de <strong>Simpson 1/3</strong> exige obligatoriamente que el número de intervalos <em>n</em> sea un número <strong>par</strong> (actualmente n = ${n}). Cambia n a un valor par.
-                </div>`;
-            return;
-        }
-
-        if (metodo === 'simpson38' && n % 3 !== 0) {
-            document.getElementById('int-results').innerHTML = `
-                <div class="bg-red-500/20 border border-red-500 text-red-300 p-3 rounded-lg text-xs">
-                    <strong>⚠️ Requisito no cumplido:</strong> La regla de <strong>Simpson 3/8</strong> exige obligatoriamente que el número de intervalos <em>n</em> sea un <strong>múltiplo de 3</strong> (actualmente n = ${n}). Cambia n a un múltiplo de 3 (ej. 3, 6, 9).
-                </div>`;
-            return;
-        }
-
-        let compiled;
-        try {
-            compiled = math.compile(expr);
-        } catch (e) {
-            document.getElementById('int-results').innerHTML = `<span class="text-red-400">Error en f(x): ${e.message}</span>`;
-            return;
-        }
-        const f = (val) => compiled.evaluate({x: val});
 
         let resultado = 0;
-        let h = (b - a) / n;
-        let tablaSubintervalos = [];
+        let html = "";
+        let coeficientes = tabla[0];
 
-        if (metodo === 'trapecio') {
-            let suma = f(a) + f(b);
-            tablaSubintervalos.push({i: 0, x: a, fx: f(a), coef: 1});
-            for (let i = 1; i < n; i++) {
-                let xi = a + i * h;
-                let fxi = f(xi);
-                suma += 2 * fxi;
-                tablaSubintervalos.push({i, x: xi, fx: fxi, coef: 2});
+        /* Diferencias finitas progresivas */
+
+        if (metodo === "fin_progresivas") {
+            const h = x[1] - x[0];
+
+            for (let i = 1; i < n - 1; i++) {
+                const paso = x[i + 1] - x[i];
+
+                if (Math.abs(paso - h) > 1e-7) {
+                    throw new Error(
+                        "Diferencias finitas progresivas requiere puntos igualmente espaciados."
+                    );
+                }
             }
-            tablaSubintervalos.push({i: n, x: b, fx: f(b), coef: 1});
-            resultado = (h / 2) * suma;
 
-        } else if (metodo === 'simpson13') {
-            let suma = f(a) + f(b);
-            tablaSubintervalos.push({i: 0, x: a, fx: f(a), coef: 1});
-            for (let i = 1; i < n; i++) {
-                let xi = a + i * h;
-                let fxi = f(xi);
-                let c = (i % 2 === 0 ? 2 : 4);
-                suma += c * fxi;
-                tablaSubintervalos.push({i, x: xi, fx: fxi, coef: c});
+            let diferencias = Array.from(
+                { length: n },
+                () => Array(n).fill(0)
+            );
+
+            for (let i = 0; i < n; i++) {
+                diferencias[i][0] = y[i];
             }
-            tablaSubintervalos.push({i: n, x: b, fx: f(b), coef: 1});
-            resultado = (h / 3) * suma;
 
-        } else if (metodo === 'simpson38') {
-            let suma = f(a) + f(b);
-            tablaSubintervalos.push({i: 0, x: a, fx: f(a), coef: 1});
-            for (let i = 1; i < n; i++) {
-                let xi = a + i * h;
-                let fxi = f(xi);
-                let c = (i % 3 === 0 ? 2 : 3);
-                suma += c * fxi;
-                tablaSubintervalos.push({i, x: xi, fx: fxi, coef: c});
+            for (let j = 1; j < n; j++) {
+                for (let i = 0; i < n - j; i++) {
+                    diferencias[i][j] =
+                        diferencias[i + 1][j - 1] -
+                        diferencias[i][j - 1];
+                }
             }
-            tablaSubintervalos.push({i: n, x: b, fx: f(b), coef: 1});
-            resultado = ((3 * h) / 8) * suma;
 
-        } else if (metodo === 'gauss1d') {
-            let c1 = 1, c2 = 1;
-            let x1 = -0.5773502692, x2 = 0.5773502692;
-            let t1 = ((b - a) * x1 + (b + a)) / 2;
-            let t2 = ((b - a) * x2 + (b + a)) / 2;
-            resultado = ((b - a) / 2) * (c1 * f(t1) + c2 * f(t2));
-            tablaSubintervalos = [
-                {i: 1, x: t1, fx: f(t1), coef: c1},
-                {i: 2, x: t2, fx: f(t2), coef: c2}
-            ];
+            const s = (xEval - x[0]) / h;
+
+            resultado = diferencias[0][0];
+
+            let producto = 1;
+            let factorial = 1;
+
+            for (let j = 1; j < n; j++) {
+                producto *= s - (j - 1);
+                factorial *= j;
+
+                resultado +=
+                    producto * diferencias[0][j] / factorial;
+            }
+
+            html += `<p class="text-indigo-300 font-semibold mb-3">
+                Newton progresivo: P(${xEval}) = ${formatear(resultado)}
+            </p>`;
+
+            html += construirTablaDiferencias(diferencias, x, "Δ");
         }
 
-        let htmlRes = `<p class="text-emerald-400 font-semibold mb-2">Resultado Integral 1D = ${resultado.toFixed(6)}</p>`;
-        htmlRes += `<table class="w-full text-left border-collapse text-xs">
-            <tr class="border-b border-slate-700 text-slate-400">
-                <th class="py-1 px-2">i</th><th class="py-1 px-2">x_i</th><th class="py-1 px-2">f(x_i)</th><th class="py-1 px-2">Coeficiente</th>
-            </tr>`;
-        tablaSubintervalos.forEach(row => {
-            htmlRes += `<tr class="border-b border-slate-700/50">
-                <td class="py-1 px-2">${row.i}</td><td class="py-1 px-2">${row.x.toFixed(4)}</td><td class="py-1 px-2">${row.fx.toFixed(4)}</td><td class="py-1 px-2 font-bold text-emerald-300">${row.coef}</td>
-            </tr>`;
+        /* Diferencias finitas regresivas */
+
+        else if (metodo === "fin_regresivas") {
+            const h = x[1] - x[0];
+
+            for (let i = 1; i < n - 1; i++) {
+                const paso = x[i + 1] - x[i];
+
+                if (Math.abs(paso - h) > 1e-7) {
+                    throw new Error(
+                        "Diferencias finitas regresivas requiere puntos igualmente espaciados."
+                    );
+                }
+            }
+
+            let diferencias = Array.from(
+                { length: n },
+                () => Array(n).fill(0)
+            );
+
+            for (let i = 0; i < n; i++) {
+                diferencias[i][0] = y[i];
+            }
+
+            for (let j = 1; j < n; j++) {
+                for (let i = j; i < n; i++) {
+                    diferencias[i][j] =
+                        diferencias[i][j - 1] -
+                        diferencias[i - 1][j - 1];
+                }
+            }
+
+            const s = (xEval - x[n - 1]) / h;
+
+            resultado = diferencias[n - 1][0];
+
+            let producto = 1;
+            let factorial = 1;
+
+            for (let j = 1; j < n; j++) {
+                producto *= s + (j - 1);
+                factorial *= j;
+
+                resultado +=
+                    producto * diferencias[n - 1][j] / factorial;
+            }
+
+            html += `<p class="text-indigo-300 font-semibold mb-3">
+                Newton regresivo: P(${xEval}) = ${formatear(resultado)}
+            </p>`;
+
+            html += construirTablaDiferencias(diferencias, x, "∇");
+        }
+
+        /* Newton por diferencias divididas */
+
+        else if (metodo === "newton_div") {
+            resultado = evaluarNewton(coeficientes, x, xEval);
+
+            html += `<p class="text-indigo-300 font-semibold mb-3">
+                Newton por diferencias divididas: P(${xEval}) = ${formatear(resultado)}
+            </p>`;
+
+            html += `<table><thead><tr>
+                <th>xᵢ</th>
+                <th>f[xᵢ]</th>`;
+
+            for (let j = 1; j < n; j++) {
+                html += `<th>Orden ${j}</th>`;
+            }
+
+            html += `</tr></thead><tbody>`;
+
+            for (let i = 0; i < n; i++) {
+                html += `<tr><td>${formatear(x[i], 5)}</td>`;
+
+                for (let j = 0; j < n - i; j++) {
+                    html += `<td>${formatear(tabla[i][j], 6)}</td>`;
+                }
+
+                html += "</tr>";
+            }
+
+            html += "</tbody></table>";
+        }
+
+        /* Lagrange */
+
+        else if (metodo === "lagrange") {
+            resultado = evaluarLagrange(x, y, xEval);
+
+            html += `<p class="text-indigo-300 font-semibold mb-3">
+                Lagrange: P(${xEval}) = ${formatear(resultado)}
+            </p>`;
+
+            html += `<table><thead><tr>
+                <th>i</th>
+                <th>xᵢ</th>
+                <th>yᵢ</th>
+                <th>Lᵢ(x*)</th>
+                <th>yᵢ · Lᵢ(x*)</th>
+            </tr></thead><tbody>`;
+
+            for (let i = 0; i < n; i++) {
+                let Li = 1;
+
+                for (let j = 0; j < n; j++) {
+                    if (i !== j) {
+                        Li *= (xEval - x[j]) / (x[i] - x[j]);
+                    }
+                }
+
+                html += `
+                    <tr>
+                        <td>${i}</td>
+                        <td>${formatear(x[i], 5)}</td>
+                        <td>${formatear(y[i], 5)}</td>
+                        <td>${formatear(Li, 6)}</td>
+                        <td>${formatear(y[i] * Li, 6)}</td>
+                    </tr>
+                `;
+            }
+
+            html += "</tbody></table>";
+        }
+
+        if (!Number.isFinite(resultado)) {
+            throw new Error("El resultado de interpolación no es finito.");
+        }
+
+        document.getElementById("interp-results").innerHTML = html;
+
+        const curvaX = [];
+        const curvaY = [];
+
+        const minimo = x[0];
+        const maximo = x[n - 1];
+
+        for (let i = 0; i <= 150; i++) {
+            const xp = minimo + (maximo - minimo) * i / 150;
+
+            const yp = metodo === "lagrange"
+                ? evaluarLagrange(x, y, xp)
+                : evaluarNewton(coeficientes, x, xp);
+
+            curvaX.push(xp);
+            curvaY.push(yp);
+        }
+
+        Plotly.newPlot("interp-plot", [
+            {
+                x: curvaX,
+                y: curvaY,
+                type: "scatter",
+                mode: "lines",
+                name: "Polinomio",
+                line: { color: "#818cf8", width: 2 }
+            },
+            {
+                x,
+                y,
+                type: "scatter",
+                mode: "markers",
+                name: "Puntos dados",
+                marker: { color: "#f59e0b", size: 9 }
+            },
+            {
+                x: [xEval],
+                y: [resultado],
+                type: "scatter",
+                mode: "markers",
+                name: "Evaluación",
+                marker: { color: "#34d399", size: 11 }
+            }
+        ], {
+            paper_bgcolor: "transparent",
+            plot_bgcolor: "transparent",
+            font: { color: "#f8fafc", size: 11 },
+            margin: { t: 20, r: 15, b: 40, l: 45 },
+            xaxis: { gridcolor: "#334155" },
+            yaxis: { gridcolor: "#334155" },
+            legend: { orientation: "h" }
+        }, {
+            responsive: true,
+            displayModeBar: false
         });
-        htmlRes += `</table>`;
-        document.getElementById('int-results').innerHTML = htmlRes;
 
-        let xVals = [], yVals = [];
-        for (let x = a; x <= b; x += (b - a) / 50) {
-            xVals.push(x); yVals.push(f(x));
-        }
-        Plotly.newPlot('int-plot', [{
-            x: xVals, y: yVals, type: 'scatter', mode: 'lines', fill: 'tozeroy', name: 'f(x)', line: {color: '#34d399'}
-        }], {
-            paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: {color: '#f8fafc', size: 11},
-            margin: {t: 20, r: 20, b: 30, l: 40}, xaxis: {gridcolor: '#334155'}, yaxis: {gridcolor: '#334155'}
-        }, {responsive: true,
-    displayModeBar: false});
-
-    } else {
-        const expr = document.getElementById('int2d-func').value;
-        const ax = parseFloat(document.getElementById('int2d-ax').value);
-        const bx = parseFloat(document.getElementById('int2d-bx').value);
-        const cy = parseFloat(document.getElementById('int2d-cy').value);
-        const dy = parseFloat(document.getElementById('int2d-dy').value);
-        const numPuntos = parseInt(document.getElementById('int2d-puntos').value);
-
-        let compiled;
-        try {
-            compiled = math.compile(expr);
-        } catch (e) {
-            document.getElementById('int-results').innerHTML = `<span class="text-red-400">Error: ${e.message}</span>`;
-            return;
-        }
-        const f = (x, y) => compiled.evaluate({x: x, y: y});
-
-        let nodos = [], pesos = [];
-        if (numPuntos === 2) {
-            nodos = [-0.5773502692, 0.5773502692];
-            pesos = [1.0, 1.0];
-        } else {
-            nodos = [-0.7745966692, 0.0, 0.7745966692];
-            pesos = [0.5555555556, 0.8888888889, 0.5555555556];
-        }
-
-        let sumaIntegral = 0;
-        let wx = (bx - ax) / 2, mx = (bx + ax) / 2;
-        let wy = (dy - cy) / 2, my = (dy + cy) / 2;
-        let tablaGauss2D = [];
-
-        for (let i = 0; i < numPuntos; i++) {
-            for (let j = 0; j < numPuntos; j++) {
-                let u_i = nodos[i];
-                let u_j = nodos[j];
-                let xi = wx * u_i + mx;
-                let xj = wy * u_j + my;
-                let Ci = pesos[i];
-                let Cj = pesos[j];
-                let valFunc = f(xi, xj);
-                let productoPonderado = Ci * Cj * valFunc;
-                
-                sumaIntegral += productoPonderado;
-
-                tablaGauss2D.push({
-                    indice: `(${i+1}, ${j+1})`,
-                    pesosTabla: `C_i=${Ci.toFixed(4)}, C_j=${Cj.toFixed(4)}<br><span class="text-slate-500">nodos: u_i=${u_i.toFixed(3)}, u_j=${u_j.toFixed(3)}</span>`,
-                    funcionEval: `f(${xi.toFixed(3)}, ${xj.toFixed(3)}) = ${valFunc.toFixed(4)}`,
-                    multiplicacion: productoPonderado.toFixed(4)
-                });
-            }
-        }
-        let resultado2D = wx * wy * sumaIntegral;
-
-        let htmlRes = `<p class="text-emerald-400 font-semibold mb-2">Resultado Integral Doble (Gauss 2D) = ${resultado2D.toFixed(6)}</p>`;
-        htmlRes += `<table class="w-full text-left border-collapse text-xs">
-            <tr class="border-b border-slate-700 text-slate-400">
-                <th class="py-1 px-2">i, j</th>
-                <th class="py-1 px-2">Pesos y Nodos (Tabla)</th>
-                <th class="py-1 px-2">f(x_i, x_j) [x_i, x_j mapeados]</th>
-                <th class="py-1 px-2">C_i · C_j · f(x_i, x_j)</th>
-            </tr>`;
-        tablaGauss2D.forEach(row => {
-            htmlRes += `<tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
-                <td class="py-1 px-2 font-bold text-blue-300">${row.indice}</td>
-                <td class="py-1 px-2">${row.pesosTabla}</td>
-                <td class="py-1 px-2">${row.funcionEval}</td>
-                <td class="py-1 px-2 font-bold text-emerald-300">${row.multiplicacion}</td>
-            </tr>`;
-        });
-        htmlRes += `</table>`;
-        document.getElementById('int-results').innerHTML = htmlRes;
-
-        Plotly.newPlot('int-plot', [{
-            z: [[f(ax,cy), f(bx,cy)], [f(ax,dy), f(bx,dy)]], type: 'surface'
-        }], {
-            paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: {color: '#f8fafc', size: 11},
-            margin: {t: 20, r: 20, b: 30, l: 40}
-        }, {responsive: true, displayModeBar: false});
+    } catch (error) {
+        mostrarMensaje("interp-results", error.message);
     }
+}
+
+function evaluarNewton(coeficientes, x, valor) {
+    let resultado = coeficientes[coeficientes.length - 1];
+
+    for (let i = coeficientes.length - 2; i >= 0; i--) {
+        resultado =
+            coeficientes[i] +
+            (valor - x[i]) * resultado;
+    }
+
+    return resultado;
+}
+
+function evaluarLagrange(x, y, valor) {
+    let resultado = 0;
+
+    for (let i = 0; i < x.length; i++) {
+        let Li = 1;
+
+        for (let j = 0; j < x.length; j++) {
+            if (i !== j) {
+                Li *= (valor - x[j]) / (x[i] - x[j]);
+            }
+        }
+
+        resultado += y[i] * Li;
+    }
+
+    return resultado;
+}
+
+function construirTablaDiferencias(tabla, x, simbolo) {
+    let html = `<table><thead><tr>
+        <th>xᵢ</th><th>yᵢ</th>`;
+
+    for (let j = 1; j < x.length; j++) {
+        html += `<th>${simbolo}${j}y</th>`;
+    }
+
+    html += "</tr></thead><tbody>";
+
+    for (let i = 0; i < x.length; i++) {
+        html += `<tr>
+            <td>${formatear(x[i], 5)}</td>
+            <td>${formatear(tabla[i][0], 5)}</td>`;
+
+        for (let j = 1; j < x.length; j++) {
+            html += `<td>${
+                j <= i && Number.isFinite(tabla[i][j])
+                    ? formatear(tabla[i][j], 5)
+                    : ""
+            }</td>`;
+        }
+
+        html += "</tr>";
+    }
+
+    html += "</tbody></table>";
+
+    return html;
+}
+
+/* =========================================
+   MÓDULO 3: INTEGRACIÓN
+========================================= */
+
+function toggleTipoIntegral() {
+    const tipo = document.getElementById("int-tipo").value;
+
+    const panel1d = document.getElementById("panel-1d");
+    const panel2d = document.getElementById("panel-2d");
+    const panelN = document.getElementById("div-n-intervalos");
+
+    if (tipo === "1d") {
+        panel1d.classList.remove("hidden");
+        panel2d.classList.add("hidden");
+    } else {
+        panel1d.classList.add("hidden");
+        panel2d.classList.remove("hidden");
+    }
+
+    const metodo = document.getElementById("int-method").value;
+
+    if (panelN) {
+        panelN.style.display =
+            metodo === "Gauss 1D" ? "none" : "block";
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("int-method").addEventListener("change", () => {
+        const metodo = document.getElementById("int-method").value;
+
+        document.getElementById("div-n-intervalos").style.display =
+            metodo === "Gauss 1D" ? "none" : "block";
+    });
+});
+
+function calcularIntegracion() {
+    const tipo = document.getElementById("int-tipo").value;
+
+    try {
+        if (tipo === "1d") {
+            calcularIntegral1D();
+        } else {
+            calcularIntegral2D();
+        }
+    } catch (error) {
+        mostrarMensaje("int-results", error.message);
+    }
+}
+
+/* =========================================
+   INTEGRACIÓN 1D
+========================================= */
+
+function calcularIntegral1D() {
+    const expresion = document.getElementById("int-func").value;
+    const metodo = document.getElementById("int-method").value;
+
+    const a = validarNumero(
+        document.getElementById("int-a").value,
+        "El límite a"
+    );
+
+    const b = validarNumero(
+        document.getElementById("int-b").value,
+        "El límite b"
+    );
+
+    const n = Number(document.getElementById("int-n").value);
+
+    if (a === b) {
+        throw new Error("Los límites de integración no pueden ser iguales.");
+    }
+
+    if (
+        metodo !== "Gauss 1D" &&
+        (!Number.isInteger(n) || n < 1 || n > 10000)
+    ) {
+        throw new Error("El número de intervalos debe ser un entero entre 1 y 10000.");
+    }
+
+    if (metodo === "Simpson 1/3" && n % 2 !== 0) {
+        throw new Error("Simpson 1/3 requiere un número par de intervalos.");
+    }
+
+    if (metodo === "Simpson 3/8" && n % 3 !== 0) {
+        throw new Error("Simpson 3/8 requiere un número de intervalos múltiplo de 3.");
+    }
+
+    const f = crearFuncion(expresion);
+
+    let resultado = 0;
+    let tabla = [];
+
+    /* Trapecio compuesto */
+
+    if (metodo === "trapecio") {
+        const h = (b - a) / n;
+
+        let suma = f({ x: a }) + f({ x: b });
+
+        tabla.push({
+            i: 0,
+            x: a,
+            fx: f({ x: a }),
+            coef: 1
+        });
+
+        for (let i = 1; i < n; i++) {
+            const xi = a + i * h;
+            const fxi = f({ x: xi });
+
+            suma += 2 * fxi;
+
+            tabla.push({
+                i,
+                x: xi,
+                fx: fxi,
+                coef: 2
+            });
+        }
+
+        tabla.push({
+            i: n,
+            x: b,
+            fx: f({ x: b }),
+            coef: 1
+        });
+
+        resultado = h * suma / 2;
+    }
+
+    /* Simpson 1/3 */
+
+    else if (metodo === "Simpson 1/3") {
+        const h = (b - a) / n;
+
+        let suma = f({ x: a }) + f({ x: b });
+
+        tabla.push({
+            i: 0,
+            x: a,
+            fx: f({ x: a }),
+            coef: 1
+        });
+
+        for (let i = 1; i < n; i++) {
+            const xi = a + i * h;
+            const fxi = f({ x: xi });
+            const coef = i % 2 === 0 ? 2 : 4;
+
+            suma += coef * fxi;
+
+            tabla.push({
+                i,
+                x: xi,
+                fx: fxi,
+                coef
+            });
+        }
+
+        tabla.push({
+            i: n,
+            x: b,
+            fx: f({ x: b }),
+            coef: 1
+        });
+
+        resultado = h * suma / 3;
+    }
+
+    /* Simpson 3/8 */
+
+    else if (metodo === "Simpson 3/8") {
+        const h = (b - a) / n;
+
+        let suma = f({ x: a }) + f({ x: b });
+
+        tabla.push({
+            i: 0,
+            x: a,
+            fx: f({ x: a }),
+            coef: 1
+        });
+
+        for (let i = 1; i < n; i++) {
+            const xi = a + i * h;
+            const fxi = f({ x: xi });
+            const coef = i % 3 === 0 ? 2 : 3;
+
+            suma += coef * fxi;
+
+            tabla.push({
+                i,
+                x: xi,
+                fx: fxi,
+                coef
+            });
+        }
+
+        tabla.push({
+            i: n,
+            x: b,
+            fx: f({ x: b }),
+            coef: 1
+        });
+
+        resultado = 3 * h * suma / 8;
+    }
+
+    /* Gauss-Legendre de 2 puntos */
+
+    else if (metodo === "Gauss 1D") {
+        const nodos = [
+            -1 / Math.sqrt(3),
+            1 / Math.sqrt(3)
+        ];
+
+        const pesos = [1, 1];
+
+        const centro = (a + b) / 2;
+        const mitad = (b - a) / 2;
+
+        let suma = 0;
+
+        for (let i = 0; i < 2; i++) {
+            const xi = centro + mitad * nodos[i];
+            const fxi = f({ x: xi });
+
+            suma += pesos[i] * fxi;
+
+            tabla.push({
+                i: i + 1,
+                x: xi,
+                fx: fxi,
+                coef: pesos[i]
+            });
+        }
+
+        resultado = mitad * suma;
+    }
+
+    if (!Number.isFinite(resultado)) {
+        throw new Error("La integral produjo un resultado no finito.");
+    }
+
+    let html = `
+        <div class="result-message result-success">
+            <strong>Resultado de la integral:</strong>
+            <div class="text-lg mt-2">${formatear(resultado, 10)}</div>
+            <div class="text-xs mt-1">Método: ${metodo}</div>
+        </div>
+    `;
+
+    html += `<table>
+        <thead><tr>
+            <th>i</th>
+            <th>xᵢ</th>
+            <th>f(xᵢ)</th>
+            <th>Coeficiente</th>
+        </tr></thead><tbody>`;
+
+    tabla.forEach(fila => {
+        html += `
+            <tr>
+                <td>${fila.i}</td>
+                <td>${formatear(fila.x, 7)}</td>
+                <td>${formatear(fila.fx, 8)}</td>
+                <td>${fila.coef}</td>
+            </tr>
+        `;
+    });
+
+    html += "</tbody></table>";
+
+    document.getElementById("int-results").innerHTML = html;
+
+    graficarIntegral1D(f, a, b);
+}
+
+function graficarIntegral1D(f, a, b) {
+    if (!window.Plotly) return;
+
+    const xs = [];
+    const ys = [];
+
+    const minimo = Math.min(a, b);
+    const maximo = Math.max(a, b);
+
+    for (let i = 0; i <= 150; i++) {
+        const x = minimo + (maximo - minimo) * i / 150;
+
+        try {
+            xs.push(x);
+            ys.push(f({ x }));
+        } catch {
+            xs.push(x);
+            ys.push(null);
+        }
+    }
+
+    Plotly.newPlot("int-plot", [{
+        x: xs,
+        y: ys,
+        type: "scatter",
+        mode: "lines",
+        fill: "tozeroy",
+        name: "f(x)",
+        line: { color: "#34d399", width: 2 }
+    }], {
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+        font: { color: "#f8fafc", size: 11 },
+        margin: { t: 20, r: 15, b: 40, l: 45 },
+        xaxis: { gridcolor: "#334155" },
+        yaxis: { gridcolor: "#334155" }
+    }, {
+        responsive: true,
+        displayModeBar: false
+    });
+}
+
+/* =========================================
+   INTEGRACIÓN DOBLE: GAUSS 2D
+========================================= */
+
+function calcularIntegral2D() {
+    const expresion = document.getElementById("int2d-func").value;
+
+    const ax = validarNumero(
+        document.getElementById("int2d-ax").value,
+        "El límite inferior de x"
+    );
+
+    const bx = validarNumero(
+        document.getElementById("int2d-bx").value,
+        "El límite superior de x"
+    );
+
+    const cy = validarNumero(
+        document.getElementById("int2d-cy").value,
+        "El límite inferior de y"
+    );
+
+    const dy = validarNumero(
+        document.getElementById("int2d-dy").value,
+        "El límite superior de y"
+    );
+
+    const cantidad = Number(
+        document.getElementById("int2d-puntos").value
+    );
+
+    if (ax === bx || cy === dy) {
+        throw new Error("Los límites de integración no pueden ser iguales.");
+    }
+
+    const f = crearFuncion(expresion);
+
+    let nodos;
+    let pesos;
+
+    if (cantidad === 2) {
+        nodos = [
+            -1 / Math.sqrt(3),
+            1 / Math.sqrt(3)
+        ];
+
+        pesos = [1, 1];
+    } else {
+        nodos = [
+            -Math.sqrt(3 / 5),
+            0,
+            Math.sqrt(3 / 5)
+        ];
+
+        pesos = [
+            5 / 9,
+            8 / 9,
+            5 / 9
+        ];
+    }
+
+    const wx = (bx - ax) / 2;
+    const mx = (bx + ax) / 2;
+
+    const wy = (dy - cy) / 2;
+    const my = (dy + cy) / 2;
+
+    let suma = 0;
+    let tabla = [];
+
+    for (let i = 0; i < cantidad; i++) {
+        for (let j = 0; j < cantidad; j++) {
+            const xi = mx + wx * nodos[i];
+            const yi = my + wy * nodos[j];
+
+            const valor = f({ x: xi, y: yi });
+
+            const producto =
+                pesos[i] * pesos[j] * valor;
+
+            suma += producto;
+
+            tabla.push({
+                i: i + 1,
+                j: j + 1,
+                xi,
+                yi,
+                pesoX: pesos[i],
+                pesoY: pesos[j],
+                valor,
+                producto
+            });
+        }
+    }
+
+    const resultado = wx * wy * suma;
+
+    if (!Number.isFinite(resultado)) {
+        throw new Error("La integral doble produjo un resultado no finito.");
+    }
+
+    let html = `
+        <div class="result-message result-success">
+            <strong>Resultado de la integral doble:</strong>
+            <div class="text-lg mt-2">${formatear(resultado, 10)}</div>
+            <div class="text-xs mt-1">
+                Cuadratura de Gauss ${cantidad} × ${cantidad}
+            </div>
+        </div>
+    `;
+
+    html += `<table>
+        <thead><tr>
+            <th>i, j</th>
+            <th>xᵢ</th>
+            <th>yⱼ</th>
+            <th>Peso x</th>
+            <th>Peso y</th>
+            <th>f(xᵢ,yⱼ)</th>
+            <th>Producto</th>
+        </tr></thead><tbody>`;
+
+    tabla.forEach(fila => {
+        html += `
+            <tr>
+                <td>(${fila.i}, ${fila.j})</td>
+                <td>${formatear(fila.xi, 5)}</td>
+                <td>${formatear(fila.yi, 5)}</td>
+                <td>${formatear(fila.pesoX, 5)}</td>
+                <td>${formatear(fila.pesoY, 5)}</td>
+                <td>${formatear(fila.valor, 7)}</td>
+                <td>${formatear(fila.producto, 7)}</td>
+            </tr>
+        `;
+    });
+
+    html += "</tbody></table>";
+
+    document.getElementById("int-results").innerHTML = html;
+
+    graficarIntegral2D(f, ax, bx, cy, dy);
+}
+
+function graficarIntegral2D(f, ax, bx, cy, dy) {
+    if (!window.Plotly) return;
+
+    const xs = [];
+    const ys = [];
+    const z = [];
+
+    const cantidad = 25;
+
+    for (let i = 0; i < cantidad; i++) {
+        const x = ax + (bx - ax) * i / (cantidad - 1);
+        xs.push(x);
+    }
+
+    for (let j = 0; j < cantidad; j++) {
+        const y = cy + (dy - cy) * j / (cantidad - 1);
+        ys.push(y);
+
+        const fila = [];
+
+        for (let i = 0; i < cantidad; i++) {
+            try {
+                fila.push(f({ x: xs[i], y }));
+            } catch {
+                fila.push(null);
+            }
+        }
+
+        z.push(fila);
+    }
+
+    Plotly.newPlot("int-plot", [{
+        x: xs,
+        y: ys,
+        z,
+        type: "surface",
+        colorscale: "Viridis"
+    }], {
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+        font: { color: "#f8fafc", size: 11 },
+        margin: { t: 20, r: 10, b: 30, l: 30 },
+        scene: {
+            xaxis: { title: "X", gridcolor: "#334155" },
+            yaxis: { title: "Y", gridcolor: "#334155" },
+            zaxis: { title: "f(x,y)", gridcolor: "#334155" }
+        }
+    }, {
+        responsive: true,
+        displayModeBar: false
+    });
 }
