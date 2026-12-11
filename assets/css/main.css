@@ -1,10 +1,36 @@
 /* =========================================
+   VARIABLES DE PALETA PERSONALIZADA
+========================================= */
+
+:root {
+    --color1: #ffe621;
+    --color2: #fffb60;
+    --color3: #321906;
+    --color4: #8c8377;
+    --color5: #fffaf2;
+
+    --bg-base: #08141a;      /* Fondo principal derivado del cian */
+    --bg-panel: #0e222b;     /* Fondo de tarjetas y paneles */
+    --bg-input: #061015;     /* Fondo de inputs y teclado */
+    --border-soft: rgba(120, 217, 228, 0.22);
+}
+
+/* =========================================
    ESTILOS GENERALES
 ========================================= */
 
 body {
-    background-color: #0f172a;
-    color: #f8fafc;
+    background-color: var(--bg-base) !important;
+    color: var(--color2) !important;
+}
+
+header {
+    background-color: var(--bg-panel) !important;
+    border-bottom-color: var(--border-soft) !important;
+}
+
+header h1 {
+    background-image: linear-gradient(to right, var(--color1), var(--color1)) !important;
 }
 
 * {
@@ -24,7 +50,7 @@ button {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-    outline: 2px solid #60a5fa;
+    outline: 2px solid var(--color1);
     outline-offset: 2px;
 }
 
@@ -38,16 +64,16 @@ select:focus-visible {
 }
 
 ::-webkit-scrollbar-track {
-    background: #1e293b;
+    background: var(--bg-panel);
 }
 
 ::-webkit-scrollbar-thumb {
-    background: #475569;
+    background: rgba(120, 217, 228, 0.35);
     border-radius: 8px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: #64748b;
+    background: var(--color1);
 }
 
 /* =========================================
@@ -55,11 +81,11 @@ select:focus-visible {
 ========================================= */
 
 .panel {
-    background: #1e293b;
+    background: var(--bg-panel);
     padding: 20px;
-    border: 1px solid #334155;
+    border: 1px solid var(--border-soft);
     border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     min-width: 0;
 }
 
@@ -67,18 +93,30 @@ select:focus-visible {
     font-size: 18px;
     font-weight: 700;
     padding-bottom: 12px;
-    border-bottom: 1px solid #334155;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+#tab-ecuaciones .section-title {
+    color: var(--color1) !important;
+}
+
+#tab-interpolacion .section-title {
+    color: var(--color4) !important;
+}
+
+#tab-integracion .section-title {
+    color: var(--color5) !important;
 }
 
 .panel-heading {
     font-size: 14px;
     font-weight: 600;
-    color: #cbd5e1;
+    color: var(--color2);
     margin-bottom: 14px;
 }
 
 .result-area {
-    color: #cbd5e1;
+    color: var(--color2);
     font-size: 13px;
     overflow-x: auto;
     max-height: 420px;
@@ -96,7 +134,7 @@ select:focus-visible {
 
 .field-label {
     display: block;
-    color: #cbd5e1;
+    color: var(--color2);
     font-size: 12px;
     font-weight: 600;
     margin-bottom: 6px;
@@ -106,9 +144,9 @@ select:focus-visible {
 .field-select {
     width: 100%;
     min-width: 0;
-    color: #f8fafc;
-    background: #0f172a;
-    border: 1px solid #475569;
+    color: #f0f9fb;
+    background: var(--bg-input);
+    border: 1px solid var(--border-soft);
     border-radius: 8px;
     padding: 10px 12px;
     font-size: 13px;
@@ -118,12 +156,12 @@ select:focus-visible {
 .field-input:focus,
 .field-select:focus {
     outline: none;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+    border-color: var(--color1);
+    box-shadow: 0 0 0 2px rgba(120, 217, 228, 0.22);
 }
 
 .field-input::placeholder {
-    color: #64748b;
+    color: rgba(181, 226, 235, 0.45);
 }
 
 .compact-select {
@@ -138,35 +176,40 @@ select:focus-visible {
 
 .tabs-nav {
     gap: 4px;
+    background-color: var(--bg-input) !important;
+    border-color: var(--border-soft) !important;
 }
 
 .tab-btn {
-    color: #94a3b8;
+    color: rgba(181, 226, 235, 0.7);
     background: transparent;
     transition: background 0.2s, color 0.2s;
 }
 
 .tab-btn:hover {
-    color: white;
-    background: #334155;
+    color: #ffffff;
+    background: rgba(120, 217, 228, 0.14);
 }
 
 .tab-btn.active-equations {
-    color: white;
-    background: #2563eb;
-    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    color: #061015;
+    font-weight: 700;
+    background: var(--color1);
+    box-shadow: 0 2px 10px rgba(120, 217, 228, 0.35);
 }
 
 .tab-btn.active-interpolation {
-    color: white;
-    background: #4f46e5;
-    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+    color: #ffffff;
+    font-weight: 700;
+    background: var(--color4);
+    box-shadow: 0 2px 10px rgba(176, 91, 40, 0.38);
 }
 
 .tab-btn.active-integration {
-    color: white;
-    background: #059669;
-    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+    color: #061015;
+    font-weight: 700;
+    background: var(--color5);
+    box-shadow: 0 2px 10px rgba(194, 169, 96, 0.35);
 }
 
 .tab-content {
@@ -196,13 +239,13 @@ select:focus-visible {
     border-radius: 9px;
     padding: 11px 14px;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
     transition: transform 0.15s, filter 0.2s, background 0.2s;
 }
 
 .primary-btn:hover,
 .secondary-btn:hover {
-    filter: brightness(1.12);
+    filter: brightness(1.1);
     transform: translateY(-1px);
 }
 
@@ -212,23 +255,24 @@ select:focus-visible {
 }
 
 .blue-btn {
-    background: #2563eb;
-    color: white;
+    background: var(--color1);
+    color: #061015;
 }
 
 .indigo-btn {
-    background: #4f46e5;
-    color: white;
+    background: var(--color4);
+    color: #ffffff;
 }
 
 .green-btn {
-    background: #059669;
-    color: white;
+    background: var(--color5);
+    color: #061015;
 }
 
 .secondary-btn {
-    color: #e2e8f0;
-    background: #334155;
+    color: var(--color2);
+    background: rgba(120, 217, 228, 0.14);
+    border: 1px solid var(--border-soft);
 }
 
 /* =========================================
@@ -237,8 +281,8 @@ select:focus-visible {
 
 .scientific-panel {
     padding: 12px;
-    background: #0f172a;
-    border: 1px solid #334155;
+    background: var(--bg-input);
+    border: 1px solid var(--border-soft);
     border-radius: 12px;
 }
 
@@ -251,32 +295,35 @@ select:focus-visible {
 .scientific-keypad button {
     min-width: 0;
     padding: 9px 3px;
-    color: #dbeafe;
-    background: #1e293b;
-    border: 1px solid #334155;
+    color: var(--color2);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-soft);
     border-radius: 7px;
     font-size: 12px;
     font-weight: 600;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .scientific-keypad button:hover {
-    background: #334155;
-    border-color: #60a5fa;
+    background: rgba(120, 217, 228, 0.18);
+    border-color: var(--color1);
+    color: #ffffff;
 }
 
 .scientific-keypad button:active {
-    background: #1d4ed8;
+    background: var(--color1);
+    color: #061015;
 }
 
 .scientific-keypad .key-clear {
-    color: #fecaca;
-    background: #7f1d1d;
-    border-color: #991b1b;
+    color: #ffffff;
+    background: var(--color3);
+    border-color: #b81435;
 }
 
 .scientific-keypad .key-clear:hover {
-    background: #991b1b;
+    background: #b81435;
+    border-color: var(--color5);
 }
 
 /* =========================================
@@ -292,22 +339,22 @@ select:focus-visible {
 }
 
 .result-area th {
-    color: #94a3b8;
-    font-weight: 600;
+    color: var(--color1);
+    font-weight: 700;
     white-space: nowrap;
     padding: 9px 10px;
-    background: #0f172a;
-    border-bottom: 1px solid #475569;
+    background: var(--bg-input);
+    border-bottom: 1px solid var(--color1);
 }
 
 .result-area td {
     padding: 8px 10px;
-    border-bottom: 1px solid rgba(71, 85, 105, 0.45);
+    border-bottom: 1px solid var(--border-soft);
     white-space: nowrap;
 }
 
 .result-area tr:hover td {
-    background: rgba(51, 65, 85, 0.35);
+    background: rgba(120, 217, 228, 0.08);
 }
 
 .result-message {
@@ -318,21 +365,21 @@ select:focus-visible {
 }
 
 .result-success {
-    color: #a7f3d0;
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: var(--color2);
+    background: rgba(120, 217, 228, 0.12);
+    border: 1px solid var(--color1);
 }
 
 .result-warning {
-    color: #fde68a;
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #f3e5b8;
+    background: rgba(194, 169, 96, 0.15);
+    border: 1px solid var(--color5);
 }
 
 .result-error {
-    color: #fecaca;
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #ffd6de;
+    background: rgba(148, 10, 38, 0.25);
+    border: 1px solid var(--color3);
 }
 
 /* =========================================
@@ -349,24 +396,25 @@ select:focus-visible {
 .point-row input {
     width: 100%;
     min-width: 0;
-    color: white;
-    background: #0f172a;
-    border: 1px solid #475569;
+    color: #f0f9fb;
+    background: var(--bg-input);
+    border: 1px solid var(--border-soft);
     border-radius: 7px;
     padding: 8px;
     font-size: 12px;
 }
 
 .point-remove {
-    color: #f87171;
+    color: #e11d48;
     background: transparent;
     border: none;
     font-size: 17px;
+    font-weight: 700;
     transition: color 0.2s;
 }
 
 .point-remove:hover {
-    color: #fca5a5;
+    color: var(--color5);
 }
 
 /* =========================================
